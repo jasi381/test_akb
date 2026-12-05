@@ -1,0 +1,42 @@
+name: Instagram carousels
+
+on:
+  schedule:
+    - cron: "41 1 * * *"   # 07:11 IST daily
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Scan window in days (use 30 for a one-off backfill)"
+        default: "3"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: akb-feed-commit   # shared with ragi.yml so the two never push at once
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Fetch carousels
+        run: python instagram/fetch.py --save-media --days "${{ inputs.days || '3' }}"
+
+      - name: Commit if changed
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add instagram/
+          git diff --cached --quiet && { echo "No changes"; exit 0; }
+          git commit -m "instagram: update carousels $(date -u +%F)"
+          git pull --rebase
+          git push
